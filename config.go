@@ -92,23 +92,14 @@ type Configuration struct {
 }
 
 func parseString(section *ini.Section, keyName string) (string, error) {
-	key := section.Key(strings.ToLower(keyName))
-	if key == nil {
-		return "", errors.New(keyName + " should not be empty")
+	values, err := parseStrings(section, keyName)
+	if err != nil {
+		return "", err
 	}
-	value := key.String()
-	if strings.HasPrefix(value, "$") {
-		if strings.HasPrefix(value, "$$") {
-			return strings.Replace(value, "$$", "$", 1), nil
-		}
-		var ok bool
-		value, ok = os.LookupEnv(strings.TrimPrefix(value, "$"))
-		if !ok {
-			return "", errors.New(keyName + " references unset environment variable " + key.String())
-		}
-		return value, nil
+	if len(values) == 0 {
+		return "", nil
 	}
-	return key.String(), nil
+	return values[0], nil
 }
 
 func parsePort(section *ini.Section, keyName string) (int, error) {
@@ -161,8 +152,33 @@ func encodeBase64ToHex(key string) (string, error) {
 	return hex.EncodeToString(decoded), nil
 }
 
+func parseStrings(section *ini.Section, keyName string) ([]string, error) {
+	key := section.Key(strings.ToLower(keyName))
+	if key == nil {
+		return nil, errors.New(keyName + " should not be empty")
+	}
+
+	values := key.ValueWithShadows()
+	res := make([]string, 0, len(values))
+	for _, value := range values {
+		if strings.HasPrefix(value, "$") {
+			if strings.HasPrefix(value, "$$") {
+				res = append(res, strings.Replace(value, "$$", "$", 1))
+				continue
+			}
+			var ok bool
+			value, ok = os.LookupEnv(strings.TrimPrefix(value, "$"))
+			if !ok {
+				return nil, errors.New(keyName + " references unset environment variable " + key.String())
+			}
+		}
+		res = append(res, value)
+	}
+	return res, nil
+}
+
 func parseNetIP(section *ini.Section, keyName string) ([]netip.Addr, error) {
-	key, err := parseString(section, keyName)
+	values, err := parseStrings(section, keyName)
 	if err != nil {
 		if strings.Contains(err.Error(), "should not be empty") {
 			return []netip.Addr{}, nil
@@ -170,24 +186,25 @@ func parseNetIP(section *ini.Section, keyName string) ([]netip.Addr, error) {
 		return nil, err
 	}
 
-	keys := strings.Split(key, ",")
-	var ips = make([]netip.Addr, 0, len(keys))
-	for _, str := range keys {
-		str = strings.TrimSpace(str)
-		if len(str) == 0 {
-			continue
+	ips := make([]netip.Addr, 0)
+	for _, value := range values {
+		for _, str := range strings.Split(value, ",") {
+			str = strings.TrimSpace(str)
+			if len(str) == 0 {
+				continue
+			}
+			ip, err := netip.ParseAddr(str)
+			if err != nil {
+				return nil, err
+			}
+			ips = append(ips, ip)
 		}
-		ip, err := netip.ParseAddr(str)
-		if err != nil {
-			return nil, err
-		}
-		ips = append(ips, ip)
 	}
 	return ips, nil
 }
 
 func parseCIDRNetIP(section *ini.Section, keyName string) ([]netip.Addr, error) {
-	key, err := parseString(section, keyName)
+	values, err := parseStrings(section, keyName)
 	if err != nil {
 		if strings.Contains(err.Error(), "should not be empty") {
 			return []netip.Addr{}, nil
@@ -195,31 +212,32 @@ func parseCIDRNetIP(section *ini.Section, keyName string) ([]netip.Addr, error) 
 		return nil, err
 	}
 
-	keys := strings.Split(key, ",")
-	var ips = make([]netip.Addr, 0, len(keys))
-	for _, str := range keys {
-		str = strings.TrimSpace(str)
-		if len(str) == 0 {
-			continue
-		}
-
-		if addr, err := netip.ParseAddr(str); err == nil {
-			ips = append(ips, addr)
-		} else {
-			prefix, err := netip.ParsePrefix(str)
-			if err != nil {
-				return nil, err
+	ips := make([]netip.Addr, 0)
+	for _, value := range values {
+		for _, str := range strings.Split(value, ",") {
+			str = strings.TrimSpace(str)
+			if len(str) == 0 {
+				continue
 			}
 
-			addr := prefix.Addr()
-			ips = append(ips, addr)
+			if addr, err := netip.ParseAddr(str); err == nil {
+				ips = append(ips, addr)
+			} else {
+				prefix, err := netip.ParsePrefix(str)
+				if err != nil {
+					return nil, err
+				}
+
+				addr := prefix.Addr()
+				ips = append(ips, addr)
+			}
 		}
 	}
 	return ips, nil
 }
 
 func parseAllowedIPs(section *ini.Section) ([]netip.Prefix, error) {
-	key, err := parseString(section, "AllowedIPs")
+	values, err := parseStrings(section, "AllowedIPs")
 	if err != nil {
 		if strings.Contains(err.Error(), "should not be empty") {
 			return []netip.Prefix{}, nil
@@ -227,19 +245,20 @@ func parseAllowedIPs(section *ini.Section) ([]netip.Prefix, error) {
 		return nil, err
 	}
 
-	keys := strings.Split(key, ",")
-	var ips = make([]netip.Prefix, 0, len(keys))
-	for _, str := range keys {
-		str = strings.TrimSpace(str)
-		if len(str) == 0 {
-			continue
-		}
-		prefix, err := netip.ParsePrefix(str)
-		if err != nil {
-			return nil, err
-		}
+	ips := make([]netip.Prefix, 0)
+	for _, value := range values {
+		for _, str := range strings.Split(value, ",") {
+			str = strings.TrimSpace(str)
+			if len(str) == 0 {
+				continue
+			}
+			prefix, err := netip.ParsePrefix(str)
+			if err != nil {
+				return nil, err
+			}
 
-		ips = append(ips, prefix)
+			ips = append(ips, prefix)
+		}
 	}
 	return ips, nil
 }
