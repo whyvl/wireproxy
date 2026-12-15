@@ -63,6 +63,48 @@ PersistentKeepalive = 25`
 	}
 }
 
+func TestWireguardConfWithRepeatedAddressAndAllowedIPs(t *testing.T) {
+	const config = `
+[Interface]
+PrivateKey = mBsVDahr1XIu9PPd17UmsDdB6E53nvmS47NbNqQCiFM=
+Address = 10.5.0.2/32
+Address = fd00::2/128
+DNS = 1.1.1.1
+
+[Peer]
+PublicKey = SHnh4C2aDXhp1gjIqceGhJrhOLSeNYcqWLKcYnzj00U=
+AllowedIPs = 0.0.0.0/0
+AllowedIPs = ::/0
+Endpoint = 94.140.11.15:51820`
+	var device DeviceConfig
+	iniData, err := loadIniConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ParseInterface(iniData, &device); err != nil {
+		t.Fatal(err)
+	}
+	if len(device.Endpoint) != 2 ||
+		device.Endpoint[0].String() != "10.5.0.2" ||
+		device.Endpoint[1].String() != "fd00::2" {
+		t.Fatalf("expected both addresses, got %v", device.Endpoint)
+	}
+
+	var peers []PeerConfig
+	if err := ParsePeers(iniData, &peers); err != nil {
+		t.Fatal(err)
+	}
+	if len(peers) != 1 {
+		t.Fatalf("expected one peer, got %d", len(peers))
+	}
+	if len(peers[0].AllowedIPs) != 2 ||
+		peers[0].AllowedIPs[0].String() != "0.0.0.0/0" ||
+		peers[0].AllowedIPs[1].String() != "::/0" {
+		t.Fatalf("expected both allowed IPs, got %v", peers[0].AllowedIPs)
+	}
+}
+
 func TestWireguardConfWithManyAddress(t *testing.T) {
 	const config = `
 [Interface]
