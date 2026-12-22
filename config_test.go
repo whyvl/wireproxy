@@ -124,3 +124,34 @@ InactivityTimeout = -1`
 		t.Fatal("expected negative InactivityTimeout to be rejected")
 	}
 }
+
+func TestDisableRoamingConfig(t *testing.T) {
+	const base = `
+[Interface]
+PrivateKey = LAr1aNSNF9d0MjwUgAVC4020T0N/E5NUtqVv5EnsSz0=
+Address = 10.5.0.2
+`
+	for _, tc := range []struct {
+		line    string
+		want    bool
+		wantErr bool
+	}{
+		{line: "", want: false},
+		{line: "DisableRoaming = true", want: true},
+		{line: "DisableRoaming = false", want: false},
+		{line: "DisableRoaming = maybe", wantErr: true},
+	} {
+		iniData, err := loadIniConfig(base + tc.line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cfg DeviceConfig
+		err = ParseInterface(iniData, &cfg)
+		if (err != nil) != tc.wantErr {
+			t.Errorf("%q: got error %v, want error: %t", tc.line, err, tc.wantErr)
+		}
+		if cfg.DisableRoaming != tc.want {
+			t.Errorf("%q: got %t, want %t", tc.line, cfg.DisableRoaming, tc.want)
+		}
+	}
+}

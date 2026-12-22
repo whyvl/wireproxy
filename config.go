@@ -31,6 +31,7 @@ type DeviceConfig struct {
 	DNS                []netip.Addr
 	MTU                int
 	ListenPort         *int
+	DisableRoaming     bool
 	CheckAlive         []netip.Addr
 	CheckAliveInterval int
 }
@@ -302,6 +303,14 @@ func ParseInterface(cfg *ini.File, device *DeviceConfig) error {
 			return err
 		}
 		device.ListenPort = &value
+	}
+
+	if sectionKey, err := section.GetKey("DisableRoaming"); err == nil {
+		value, err := sectionKey.Bool()
+		if err != nil {
+			return err
+		}
+		device.DisableRoaming = value
 	}
 
 	checkAlive, err := parseNetIP(section, "CheckAlive")
