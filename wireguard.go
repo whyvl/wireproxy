@@ -72,6 +72,10 @@ func StartWireguard(conf *Configuration, logLevel int) (*VirtualTun, error) {
 		return nil, err
 	}
 	dev := device.NewDevice(tun, conn.NewDefaultBind(), device.NewLogger(logLevel, ""))
+	if deviceConf.DisableRoaming {
+		// This must be set before IpcSet creates the peers.
+		dev.DisableSomeRoamingForBrokenMobileSemantics()
+	}
 	err = dev.IpcSet(setting.IpcRequest)
 	if err != nil {
 		dev.Close()
